@@ -500,7 +500,12 @@ table.bud-t tfoot td{font-family:var(--mono);font-size:13px}
 const FB_CFG={apiKey:"AIzaSyBg83E3_I-GrH1gE62MrB4_RmxrBwYVsc8",authDomain:"wd-financial-position.firebaseapp.com",projectId:"wd-financial-position",storageBucket:"wd-financial-position.firebasestorage.app",messagingSenderId:"977782404653",appId:"1:977782404653:web:be2f9a70496fce9ff82aa4"};
 const FB_V='10.12.2',FB_URL=m=>`https://www.gstatic.com/firebasejs/${FB_V}/firebase-${m}.js`;
 const FB=(async()=>{const [APP,A,F]=await Promise.all([import(FB_URL('app')),import(FB_URL('auth')),import(FB_URL('firestore'))]);
-  const app=APP.initializeApp(FB_CFG);const auth=A.getAuth(app);const db=F.initializeFirestore(app,{ignoreUndefinedProperties:true,experimentalForceLongPolling:true});return {APP,A,F,app,auth,db}})();
+  const app=APP.initializeApp(FB_CFG);const auth=A.getAuth(app);const ST={ignoreUndefinedProperties:true,experimentalForceLongPolling:true};
+  /* the database may be called "(default)" or "default" in the Firebase console: the one that answers is used (and remembered on this device) */
+  const mk=id=>F.initializeFirestore(app,ST,id);const probe=db=>Promise.race([F.getDocs(F.query(F.collection(db,'logins'),F.limit(1))).then(()=>true,e=>!/not-found|unavailable/i.test(String(e&&e.code||e))),new Promise(r=>setTimeout(()=>r(false),15000))]);
+  let pick=null;try{pick=localStorage.getItem('wd-fsdb')}catch(e){}
+  let db=null;if(pick){db=mk(pick)}else{const ids=['(default)','default'];const dbs=ids.map(mk);const ok=await Promise.all(dbs.map(probe));const i=ok.indexOf(true);db=dbs[i<0?0:i];if(i>=0)try{localStorage.setItem('wd-fsdb',ids[i])}catch(e){}}
+  return {APP,A,F,app,auth,db}})();
 let _fbAuthed,_fbFirst;const FB_AUTHED=new Promise(r=>_fbAuthed=r),FB_FIRST=new Promise(r=>_fbFirst=r);
 FB.then(({A,auth})=>A.onAuthStateChanged(auth,u=>{_fbFirst(u);if(u)_fbAuthed(u)})).catch(e=>{console.error('Firebase could not start',e);_fbFirst(null)});
 (()=>{
