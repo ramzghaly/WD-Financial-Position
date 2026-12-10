@@ -1,0 +1,29 @@
+{
+ "id": "wd-clubs-fs",
+ "name": "WD Clubs F.S",
+ "short_name": "WD F.S",
+ "description": "Wadi Degla Clubs \u2013 financial statements",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#242424",
+ "theme_color": "#242424",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
