@@ -500,7 +500,7 @@ table.bud-t tfoot td{font-family:var(--mono);font-size:13px}
 const FB_CFG={apiKey:"AIzaSyBg83E3_I-GrH1gE62MrB4_RmxrBwYVsc8",authDomain:"wd-financial-position.firebaseapp.com",projectId:"wd-financial-position",storageBucket:"wd-financial-position.firebasestorage.app",messagingSenderId:"977782404653",appId:"1:977782404653:web:be2f9a70496fce9ff82aa4"};
 const FB_V='10.12.2',FB_URL=m=>`https://www.gstatic.com/firebasejs/${FB_V}/firebase-${m}.js`;
 const FB=(async()=>{const [APP,A,F]=await Promise.all([import(FB_URL('app')),import(FB_URL('auth')),import(FB_URL('firestore'))]);
-  const app=APP.initializeApp(FB_CFG);const auth=A.getAuth(app);const db=F.initializeFirestore(app,{ignoreUndefinedProperties:true});return {APP,A,F,app,auth,db}})();
+  const app=APP.initializeApp(FB_CFG);const auth=A.getAuth(app);const db=F.initializeFirestore(app,{ignoreUndefinedProperties:true,experimentalForceLongPolling:true});return {APP,A,F,app,auth,db}})();
 let _fbAuthed,_fbFirst;const FB_AUTHED=new Promise(r=>_fbAuthed=r),FB_FIRST=new Promise(r=>_fbFirst=r);
 FB.then(({A,auth})=>A.onAuthStateChanged(auth,u=>{_fbFirst(u);if(u)_fbAuthed(u)})).catch(e=>{console.error('Firebase could not start',e);_fbFirst(null)});
 (()=>{
@@ -3423,18 +3423,20 @@ function fbSetupOpen(){const m=document.createElement('div');m.id='fbs';m.classN
 document.addEventListener('submit',async e=>{if(e.target.id!=='fbs-form')return;e.preventDefault();const er=document.getElementById('fbs-err');const say3=(t,ok)=>{er.style.color=ok?'var(--good)':'';er.textContent=t};
   const name=document.getElementById('fbs-name').value.trim(),email=document.getElementById('fbs-email').value.trim(),pw=document.getElementById('fbs-pw').value,f=document.getElementById('fbs-file').files[0];
   if(!name||!email||pw.length<6)return say3('Type the user name, e-mail and a password of at least 6 characters.');
+  const btn=e.target.querySelector('.btn.primary');if(btn.disabled)return;btn.disabled=true;say3('Working …',true);
+  const T=(p,what)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error(what+' did not answer in 60 seconds – check the internet connection (or an antivirus / VPN blocking firestore.googleapis.com) and press Continue again')),60000))]);
   const {A,auth}=await FB;try{
     if(!auth.currentUser||auth.currentUser.email!==email){try{await A.createUserWithEmailAndPassword(auth,email,pw)}catch(x){if(x&&x.code==='auth/email-already-in-use')await A.signInWithEmailAndPassword(auth,email,pw);else throw x}}
     await auth.currentUser.reload();
     if(!auth.currentUser.emailVerified){await A.sendEmailVerification(auth.currentUser);return say3('A verification e-mail was sent to '+email+'. Open it, press the link, then come back and press Continue again.',true)}
     await auth.currentUser.getIdToken(true);if(!f)return say3('E-mail verified. Now choose the data file (wd-fs-export.json) and press Continue.',true);
     const j=JSON.parse(await f.text());if(!j||j.app!=='wd-fs-firebase-import'||!j.docs)return say3('This is not the WD Clubs F.S data file.');
-    const db=await rawDb();const N=200000;let n=0;const tot=Object.keys(j.docs).length+Object.keys(j.blobs||{}).length;
-    for(const [id,txt] of Object.entries(j.blobs||{})){const k=Math.max(1,Math.ceil(txt.length/N));for(let i=0;i<k;i++)await db.doc(`blobs/${id}-${i}`).set({d:txt.slice(i*N,(i+1)*N)});await db.doc('blobs/'+id).set({n:k,size:txt.length,at:new Date().toISOString()});say3(`Loading … ${++n} of ${tot}`,true)}
+    const db=await rawDb();const N=200000;let n=0;const tot=Object.keys(j.docs).length+Object.keys(j.blobs||{}).length;say3(`Loading … 0 of ${tot}`,true);
+    for(const [id,txt] of Object.entries(j.blobs||{})){const k=Math.max(1,Math.ceil(txt.length/N));for(let i=0;i<k;i++){await T(db.doc(`blobs/${id}-${i}`).set({d:txt.slice(i*N,(i+1)*N)}),'Firebase');say3(`Loading … ${n} of ${tot} (part ${i+1} of ${k})`,true)}await db.doc('blobs/'+id).set({n:k,size:txt.length,at:new Date().toISOString()});say3(`Loading … ${++n} of ${tot}`,true)}
     const uid=auth.currentUser.uid;for(const [p,v] of Object.entries(j.docs)){let d=v;if(p==='users/index'){d={...v,list:(v.list||[]).map(u=>u.name.toLowerCase()===name.toLowerCase()?{...u,email,uid}:u)}}await db.doc(p).set(d);say3(`Loading … ${++n} of ${tot}`,true)}
     await db.doc('members/'+uid).set({name,email,at:new Date().toISOString()});await db.doc('logins/'+name.toLowerCase()).set({email});
-    await A.signOut(auth);say3('Done. Sign in with '+name+' and this password; the first time the system asks for the code (data key) once.',true);setTimeout(()=>location.reload(),3500)}
-  catch(x){say3('Stopped: '+((x&&(x.code||x.message))||'error'))}});
+    btn.disabled=false;await A.signOut(auth);say3('Done. Sign in with '+name+' and this password; the first time the system asks for the code (data key) once.',true);setTimeout(()=>location.reload(),3500)}
+  catch(x){console.error(x);say3('Stopped: '+((x&&(x.code||x.message))||'error'))}finally{btn.disabled=false}});
 
 async function refreshMe(){if(!CURU)return;const list=await loadUsers();if(!list.length)return;
   if(CURU.legacy){CURU=null;try{sessionStorage.removeItem('wd-auth');sessionStorage.removeItem('wd-user')}catch(e){}setAuthed(false);return}   // users exist now: everyone signs in with their own name
